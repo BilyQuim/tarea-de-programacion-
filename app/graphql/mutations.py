@@ -6,6 +6,7 @@ from app.models.user import User
 from app.schemas.user import UserSchema
 from app.graphql.user_types import UserType
 from app.graphql.user_inputs import UserInput
+from app.graphql.pubsub import pubsub, UserEvent
 
 
 def get_db():
@@ -20,7 +21,7 @@ def get_db():
 class Mutation:
 
     @strawberry.mutation
-    def create_user(self, data: UserInput) -> UserType:
+    async def create_user(self, data: UserInput) -> UserType:
         db = next(get_db())
 
         new_user = User(
@@ -36,10 +37,13 @@ class Mutation:
         db.commit()
         db.refresh(new_user)
 
-        return UserType.from_pydantic(UserSchema.model_validate(new_user))
+        created_user = UserType.from_pydantic(UserSchema.model_validate(new_user))
+        await pubsub.publish(UserEvent(operation="CREACION", user=created_user, user_id=new_user.id))
+
+        return created_user
 
     @strawberry.mutation
-    def update_user(self, id: int, data: UserInput) -> UserType:
+    async def update_user(self, id: int, data: UserInput) -> UserType:
         db = next(get_db())
 
         user = db.query(User).filter(User.id == id).first()
@@ -55,17 +59,23 @@ class Mutation:
         db.commit()
         db.refresh(user)
 
-        return UserType.from_pydantic(UserSchema.model_validate(user))
+        updated_user = UserType.from_pydantic(UserSchema.model_validate(user))
+        await pubsub.publish(UserEvent(operation="MODIFICACION", user=updated_user, user_id=id))
+
+        return updated_user
 
     @strawberry.mutation
-    def delete_user(self, id: int) -> bool:
+    async def delete_user(self, id: int) -> bool:
         db = next(get_db())
 
         user = db.query(User).filter(User.id == id).first()
         if not user:
             return False
 
+        deleted_user = UserType.from_pydantic(UserSchema.model_validate(user))
         db.delete(user)
         db.commit()
+
+        await pubsub.publish(UserEvent(operation="ELIMINACION", user=deleted_user, user_id=id))
 
         return True

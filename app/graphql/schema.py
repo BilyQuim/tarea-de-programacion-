@@ -4,6 +4,7 @@ from typing import Sequence
 from app.graphql.user_types import UserType
 from app.graphql.resolvers import resolve_users, resolve_user
 from app.graphql.mutations import Mutation
+from app.graphql.subscriptions import Subscription
 
 
 @strawberry.type
@@ -14,5 +15,6 @@ class Query:
 
 schema = strawberry.Schema(
     query=Query,
-    mutation=Mutation
+    mutation=Mutation,
+    subscription=Subscription
 )
